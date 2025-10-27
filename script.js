@@ -44,6 +44,7 @@ document.addEventListener('DOMContentLoaded', () => {
         buildingContextMenu: document.getElementById('building-context-menu'),
         closeBuildingContextMenuButton: document.getElementById('close-building-context-menu'),
         cardContextMenu: document.getElementById('card-context-menu'),
+        floatingContextMenu: document.getElementById('floating-context-menu'),
         myPeerId: document.getElementById('my-peer-id'),
         opponentPeerId: document.getElementById('opponent-peer-id'),
         connectBtn: document.getElementById('connect-btn'),
@@ -243,53 +244,95 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // --- Core Game Logic (UI Updates, Combat, Game Flow) ---
-    function addLongPressListener(element, card) {
-        let longPressTriggered = false;
+    function openCardContextMenu(element, card, context) {
+        closeContextMenu();
+
+        state.contextMenuTarget = { card, ...context };
+
+        const menu = elements.floatingContextMenu;
+        const ul = menu.querySelector('ul');
+        ul.innerHTML = '';
+
+        const actions = [];
+
+        // 1. Always add 'View' action
+        actions.push({ action: 'view-card', text: '拡大表示' });
+
+        // 2. Add actions based on context (only for the player's own cards)
+        if (context.player === 'player' && state.currentPlayer === state.myRole) {
+            if (context.location === 'hand') {
+                actions.push({ action: 'hand-to-graveyard', text: '墓地に置く' });
+                if (card.type === 'スキル') {
+                    actions.push({ action: 'use-skill', text: '使用する' });
+                }
+            } else if (context.location === 'field') {
+                actions.push({ action: 'move-card', destination: 'hand', text: '手札へ' });
+                actions.push({ action: 'move-card', destination: 'graveyard', text: '墓地へ' });
+                actions.push({ action: 'move-card', destination: 'lostZone', text: 'ロストへ' });
+            }
+        }
+
+        // If only 'View' is available, maybe open it directly? For now, always show menu.
+        if (actions.length === 0) return; 
+
+        actions.forEach(act => {
+            const li = document.createElement('li');
+            const dest = act.destination ? `data-destination="${act.destination}"` : '';
+            li.innerHTML = `<button data-action="${act.action}" ${dest}>${act.text}</button>`;
+            ul.appendChild(li);
+        });
+
+        const cardRect = element.getBoundingClientRect();
+        const wrapperRect = document.getElementById('game-wrapper').getBoundingClientRect();
+        menu.style.display = 'flex';
+
+        setTimeout(() => {
+            const menuHeight = menu.offsetHeight;
+            const menuWidth = menu.offsetWidth;
+            const wrapperWidth = wrapperRect.width;
+
+            let top = cardRect.top - wrapperRect.top - menuHeight - 5;
+            menu.style.top = `${top}px`;
+
+            let left = cardRect.left - wrapperRect.left + (cardRect.width / 2) - (menuWidth / 2);
+            if (left < 5) left = 5;
+            else if (left + menuWidth > wrapperWidth - 5) left = wrapperWidth - menuWidth - 5;
+            menu.style.left = `${left}px`;
+        }, 0);
+    }
+
+    function addContextMenuLongPress(element, card, context) {
         let pressTimer;
+        let longPressTriggered = false;
 
         const startPress = (e) => {
-            // 右クリックの場合は何もしない
             if (e.button === 2) return;
-
             longPressTriggered = false;
-            // 既存のタイマーをクリア
             clearTimeout(pressTimer);
-
             pressTimer = setTimeout(() => {
                 longPressTriggered = true;
-                // カード拡大表示
-                elements.cardViewerImage.src = card.imageUrl;
-                elements.cardViewerModal.style.display = 'flex';
-                // ドラッグイベントに発展するのを防ぐ
-                e.preventDefault();
-            }, 1000); 
+                openCardContextMenu(element, card, context);
+            }, 500);
         };
 
-        const cancelPress = () => {
+        const endPress = () => {
             clearTimeout(pressTimer);
         };
 
-        const handleClick = (e) => {
+        const clickBlocker = (e) => {
             if (longPressTriggered) {
                 e.preventDefault();
                 e.stopPropagation();
             }
         };
 
-        // マウスイベント
         element.addEventListener('mousedown', startPress);
-        element.addEventListener('mouseup', cancelPress);
-        element.addEventListener('mouseleave', cancelPress);
-
-        // タッチイベント
-        element.addEventListener('touchstart', startPress);
-        element.addEventListener('touchend', cancelPress);
-        element.addEventListener('touchmove', cancelPress); // ドラッグ開始でタイマー解除
-
-        // クリックイベントの伝播を制御
-        element.addEventListener('click', handleClick, true);
-
-        // コンテキストメニューを無効化して、モバイルでの長押しを助ける
+        element.addEventListener('mouseup', endPress);
+        element.addEventListener('mouseleave', endPress);
+        element.addEventListener('touchstart', startPress, { passive: true });
+        element.addEventListener('touchend', endPress);
+        element.addEventListener('touchmove', endPress);
+        element.addEventListener('click', clickBlocker, true);
         element.addEventListener('contextmenu', e => e.preventDefault());
     }
 
@@ -339,6 +382,19 @@ document.addEventListener('DOMContentLoaded', () => {
         state.pileViewer.player = player;
         state.pileViewer.pile = pile;
         state.pileViewer.selectedCardIndex = -1;
+
+        if (player === 'player' && pile === 'deck') {
+            const shuffleSeed = Math.floor(Math.random() * 1000000);
+            state.players.player.deck = shuffleArray(state.players.player.deck, shuffleSeed);
+            showNotification('山札をシャッフルしました。');
+    
+            // Send action to opponent without self-applying
+            if (state.conn && state.conn.open) {
+                const action = { type: 'SHUFFLE_DECK', payload: { shuffleSeed } };
+                state.conn.send({ ...action, sender: state.myPeerId });
+            }
+        }
+
         const pileState = state.players[player][pile];
         if (!pileState) return;
         const pileName = { deck: '山札', graveyard: '墓地', lostZone: 'ロスト', bannedZone: '禁止カード' }[pile] || 'Unknown';
@@ -352,16 +408,16 @@ document.addEventListener('DOMContentLoaded', () => {
             listEl.appendChild(cardItem);
         });
         controlsEl.innerHTML = '<button data-action="close">閉じる</button>';
-        // State-modifying actions disabled for now as they were not synced with opponent.
-        /* if (pile === 'deck') {
-            controlsEl.innerHTML += '<button data-action="shuffle">シャッフル</button>';
-            controlsEl.innerHTML += '<button data-action="draw_top">一番上を引く</button>';
-            controlsEl.innerHTML += '<button data-action="move_to_hand" disabled>選択したカードを手札へ</button>';
+        // Only add controls for the local player's piles
+        if (player === 'player') {
+            if (pile === 'deck') {
+                controlsEl.innerHTML += '<button data-action="move_to_hand" disabled>選択したカードを手札へ</button>';
+            }
+            if (pile === 'graveyard') {
+                controlsEl.innerHTML += '<button data-action="move_to_hand" disabled>選択したカードを手札へ</button>';
+                controlsEl.innerHTML += '<button data-action="move_to_lost" disabled>選択したカードをロストへ</button>';
+            }
         }
-        if (pile === 'graveyard') {
-            controlsEl.innerHTML += '<button data-action="move_to_hand" disabled>選択したカードを手札へ</button>';
-            controlsEl.innerHTML += '<button data-action="move_to_lost" disabled>選択したカードをロストへ</button>';
-        } */
         state.pileViewer.isOpen = true;
         elements.pileViewerModal.style.display = 'flex';
     }
@@ -369,43 +425,46 @@ document.addEventListener('DOMContentLoaded', () => {
     function closePileViewer() { elements.pileViewerModal.style.display = 'none'; state.pileViewer.isOpen = false; }
 
     function handlePileViewerAction(action) {
+        const { player, pile, selectedCardIndex } = state.pileViewer;
+
         if (action === 'close') {
             closePileViewer();
             return;
         }
-        const { player, pile, selectedCardIndex } = state.pileViewer;
-        const playerState = state.players[player];
-        if (!pile || !playerState[pile]) {
+
+        // Actions are only for the local player and require a selection
+        if (player !== 'player' || selectedCardIndex < 0) {
             closePileViewer();
             return;
         }
-        switch (action) {
-            case 'shuffle':
-                if (pile === 'deck') {
-                    playerState.deck = shuffleArray(playerState.deck);
-                    showNotification('山札をシャッフルしました。');
-                }
-                break;
-            case 'draw_top':
-                if (pile === 'deck' && playerState.deck.length > 0) {
-                    playerState.hand.push(playerState.deck.pop());
-                }
-                break;
-            case 'move_to_hand':
-                if (selectedCardIndex > -1 && pile !== 'bannedZone') {
-                    const [movedCard] = playerState[pile].splice(selectedCardIndex, 1);
-                    playerState.hand.push(movedCard);
-                }
-                break;
-            case 'move_to_lost':
-                if (selectedCardIndex > -1 && pile === 'graveyard') {
-                    const [movedCard] = playerState.graveyard.splice(selectedCardIndex, 1);
-                    playerState.lostZone.push(movedCard);
-                }
-                break;
+
+        const playerState = state.players.player;
+        if (!pile || !playerState[pile] || !playerState[pile][selectedCardIndex]) {
+            closePileViewer();
+            return;
         }
+        const card = playerState[pile][selectedCardIndex];
+
+        // Determine destination from action
+        let destinationPile = '';
+        if (action === 'move_to_hand') {
+            destinationPile = 'hand';
+        } else if (action === 'move_to_lost') {
+            destinationPile = 'lostZone';
+        }
+
+        if (destinationPile) {
+            sendAction({
+                type: 'MOVE_FROM_PILE',
+                payload: {
+                    sourcePile: pile,
+                    destinationPile: destinationPile,
+                    cardId: card.id
+                }
+            });
+        }
+
         closePileViewer();
-        updateUI();
     }
 
     function startGame(isPlayerFirst) {
@@ -470,7 +529,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 updateMulliganButton(); // Update button text on selection change
             });
-            addLongPressListener(cardEl, card); // Enable long-press to view card
+            addContextMenuLongPress(cardEl, card, { player: playerName, location: 'mulligan' });
             elements.mulliganHand.appendChild(cardEl);
         });
 
@@ -499,11 +558,11 @@ document.addEventListener('DOMContentLoaded', () => {
             // Add long-press listeners to banned cards in modal
             if (playerBannedCard) {
                 const playerBannedImg = bannedCardInfoEl.querySelectorAll('img')[0];
-                if(playerBannedImg) addLongPressListener(playerBannedImg, playerBannedCard);
+                if(playerBannedImg) addContextMenuLongPress(playerBannedImg, playerBannedCard, { player: playerName, location: 'bannedZone' });
             }
             if (opponentBannedCard) {
                 const opponentBannedImg = bannedCardInfoEl.querySelectorAll('img')[1];
-                if(opponentBannedImg) addLongPressListener(opponentBannedImg, opponentBannedCard);
+                if(opponentBannedImg) addContextMenuLongPress(opponentBannedImg, opponentBannedCard, { player: opponentName, location: 'bannedZone' });
             }
         }
         
@@ -607,14 +666,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 cardEl.dataset.handIndex = index;
                 cardEl.dataset.player = playerName;
                 cardEl.draggable = true;
-                if (playerName === 'player') { // 自分の手札は常に表
+
+                if (playerName === 'player') { // My hand
                     cardEl.style.backgroundImage = `url(${card.imageUrl})`;
                     cardEl.style.backgroundSize = 'cover';
                     cardEl.style.backgroundPosition = 'center';
-                } else { // 相手の手札は常に裏
+                    // Add click listener for selection
+                    cardEl.addEventListener('click', handleHandCardClick);
+                } else { // Opponent's hand
                     cardEl.style.backgroundColor = '#555';
                 }
-                addLongPressListener(cardEl, card);
+
+                // Add the unified long-press context menu to all hand cards
+                addContextMenuLongPress(cardEl, card, { player: playerName, location: 'hand', handIndex: index });
+
                 playerHandEl.appendChild(cardEl);
             });
         });
@@ -652,7 +717,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         cardInFieldEl.style.backgroundImage = `url(${bannedCard.imageUrl})`;
                         cardInFieldEl.style.filter = 'grayscale(100%)';
                         bannedSlot.appendChild(cardInFieldEl);
-                        addLongPressListener(cardInFieldEl, bannedCard);
+                        addContextMenuLongPress(cardInFieldEl, bannedCard, { player: playerName, location: 'bannedZone' });
                     } else {
                         bannedSlot.innerHTML = '禁止';
                     }
@@ -729,7 +794,9 @@ document.addEventListener('DOMContentLoaded', () => {
                         e.dataTransfer.setData('application/json', JSON.stringify({ type: 'field', player: playerName, zone }));
                         e.dataTransfer.effectAllowed = 'move';
                     });
-                    addLongPressListener(cardInFieldEl, card);
+                    
+                    addContextMenuLongPress(cardInFieldEl, card, { player: playerName, location: 'field', zone: zone });
+
                     slotEl.innerHTML = '';
                     slotEl.appendChild(cardInFieldEl);
                     if (card.type === 'ユニット' || card.type === '武器') {
@@ -1361,6 +1428,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (e.target.closest('#hp-adjust-controls')) {
             return;
         }
+        closeContextMenu();
         if (state.contextMenuTarget) {
             closeContextMenu();
         }
@@ -1419,21 +1487,117 @@ document.addEventListener('DOMContentLoaded', () => {
         closeContextMenu();
     }
 
-    function closeContextMenu() {
-        if (elements.cardContextMenu) {
-            elements.cardContextMenu.style.display = 'none';
+    function openFieldContextMenu(player, zone, cardEl) {
+        const card = state.players[player].field[zone];
+        if (!card) return;
+
+        closeContextMenu();
+
+        state.contextMenuTarget = { player, zone, card };
+
+        const menu = elements.floatingContextMenu;
+        const ul = menu.querySelector('ul');
+        ul.innerHTML = ''; // Clear previous items
+
+        const actions = [
+            { action: 'move-card', destination: 'hand', text: '手札へ' },
+            { action: 'move-card', destination: 'graveyard', text: '墓地へ' },
+            { action: 'move-card', destination: 'lostZone', text: 'ロストへ' },
+        ];
+
+        actions.forEach(act => {
+            const li = document.createElement('li');
+            li.innerHTML = `<button data-action="${act.action}" data-destination="${act.destination}">${act.text}</button>`;
+            ul.appendChild(li);
+        });
+
+        const cardRect = cardEl.getBoundingClientRect();
+        const wrapperRect = document.getElementById('game-wrapper').getBoundingClientRect();
+        menu.style.display = 'flex';
+
+        setTimeout(() => {
+            const menuHeight = menu.offsetHeight;
+            const menuWidth = menu.offsetWidth;
+            const wrapperWidth = wrapperRect.width;
+
+            let top = cardRect.top - wrapperRect.top - menuHeight - 5;
+            menu.style.top = `${top}px`;
+
+            let left = cardRect.left - wrapperRect.left + (cardRect.width / 2) - (menuWidth / 2);
+            if (left < 5) left = 5;
+            else if (left + menuWidth > wrapperWidth - 5) left = wrapperWidth - menuWidth - 5;
+            menu.style.left = `${left}px`;
+        }, 0);
+    }
+
+    function openHandCardContextMenu(player, handIndex, cardEl) {
+        const card = state.players[player].hand[handIndex];
+        if (!card) return;
+
+        closeContextMenu(); // Close any other open menus first
+
+        state.contextMenuTarget = { player, handIndex, card };
+
+        const menu = elements.floatingContextMenu;
+        const ul = menu.querySelector('ul');
+        ul.innerHTML = ''; // Clear previous items
+
+        const actions = [
+            { action: 'view-card', text: '拡大表示' },
+            { action: 'hand-to-graveyard', text: '墓地に置く' }
+        ];
+
+        if (card.type === 'スキル') {
+            actions.push({ action: 'use-skill', text: '使用する' });
         }
-        elements.buildingContextMenu.style.display = 'none';
+
+        actions.forEach(act => {
+            const li = document.createElement('li');
+            li.innerHTML = `<button data-action="${act.action}">${act.text}</button>`;
+            ul.appendChild(li);
+        });
+
+        // Position and show menu
+        const cardRect = cardEl.getBoundingClientRect();
+        const wrapperRect = document.getElementById('game-wrapper').getBoundingClientRect();
+        menu.style.display = 'flex';
+
+        // Defer positioning to allow the DOM to update and get correct dimensions
+        setTimeout(() => {
+            const menuHeight = menu.offsetHeight;
+            const menuWidth = menu.offsetWidth;
+            const wrapperWidth = wrapperRect.width;
+
+            // Vertical position (place above card)
+            let top = cardRect.top - wrapperRect.top - menuHeight - 5; // 5px gap
+            menu.style.top = `${top}px`;
+
+            // Horizontal position (center on card, then apply boundary checks)
+            let left = cardRect.left - wrapperRect.left + (cardRect.width / 2) - (menuWidth / 2);
+
+            if (left < 5) {
+                left = 5; // Prevent moving off left edge
+            } else if (left + menuWidth > wrapperWidth - 5) {
+                left = wrapperWidth - menuWidth - 5; // Prevent moving off right edge
+            }
+            menu.style.left = `${left}px`;
+        }, 0);
+    }
+
+    function closeContextMenu() {
+        if (elements.floatingContextMenu) elements.floatingContextMenu.style.display = 'none';
+        if (elements.buildingContextMenu) elements.buildingContextMenu.style.display = 'none';
+        if (elements.cardContextMenu) elements.cardContextMenu.style.display = 'none'; // Just in case
         state.contextMenuTarget = null;
     }
 
     function handleHandCardClick(e) {
-        e.stopPropagation(); // Stop the event from bubbling up to the field listener
+        e.stopPropagation();
         const cardEl = e.target.closest('.card');
         if (!cardEl) return;
 
         const player = cardEl.dataset.player;
-        if (player === 'opponent') return; // Can't interact with opponent's hand
+        if (player !== 'player') return;
 
         if (state.currentPlayer !== state.myRole) {
             showNotification('相手のターンです。', 'error');
@@ -1444,13 +1608,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const card = state.players.player.hand[handIndex];
         if (!card) return;
 
-        // If it's a skill card, use it immediately
-        if (card.type === 'スキル') {
-            sendAction({ type: 'USE_SKILL', payload: { cardId: card.id } });
-            return;
-        }
-
-        // For other cards, use the selection logic
+        // Restore selection logic
         if (state.selectedCard && state.selectedCard.handIndex === handIndex) {
             state.selectedCard = null;
             cardEl.classList.remove('selected');
@@ -1674,6 +1832,34 @@ document.addEventListener('DOMContentLoaded', () => {
         elements.cancelTrapListButton.addEventListener('click', () => { elements.trapListModal.style.display = 'none'; });
         elements.cardViewerModal.addEventListener('click', () => { elements.cardViewerModal.style.display = 'none'; });
 
+        // Hand Card Context Menu Listener
+        elements.floatingContextMenu.addEventListener('click', (e) => {
+            const button = e.target.closest('button');
+            if (!button) return;
+
+            const action = button.dataset.action;
+            const { player, card, zone, handIndex } = state.contextMenuTarget || {};
+            
+            if (!action || !card) {
+                closeContextMenu();
+                return;
+            }
+
+            if (action === 'view-card') {
+                elements.cardViewerImage.src = card.imageUrl;
+                elements.cardViewerModal.style.display = 'flex';
+            } else if (action === 'hand-to-graveyard') {
+                sendAction({ type: 'DISCARD_CARD', payload: { cardId: card.id } });
+            } else if (action === 'use-skill') {
+                sendAction({ type: 'USE_SKILL', payload: { cardId: card.id } });
+            } else if (action === 'move-card') {
+                const destination = button.dataset.destination;
+                sendAction({ type: 'MOVE_FIELD_CARD_TO_PILE', payload: { sourceZone: zone, destinationPile: destination } });
+            }
+            
+            closeContextMenu();
+        });
+
         // Manual Cost Control Listeners
         document.querySelectorAll('.cost-adjust').forEach(button => {
             button.addEventListener('click', e => {
@@ -1695,7 +1881,7 @@ document.addEventListener('DOMContentLoaded', () => {
             elements[p].field.querySelector('.graveyard').addEventListener('click', () => openPileViewer(p, 'graveyard'));
             elements[p].field.querySelector('.lost').addEventListener('click', () => openPileViewer(p, 'lostZone'));
             elements[p].field.querySelector('[data-zone$="-banned"]').addEventListener('click', () => openPileViewer(p, 'bannedZone'));
-            elements[p].hand.addEventListener('click', handleHandCardClick);
+            // elements[p].hand.addEventListener('click', handleHandCardClick); // This is now handled in renderHands
             elements[p].hand.addEventListener('dragstart', handleDragStart);
             elements[p].field.addEventListener('click', handleFieldClick);
             elements[p].field.addEventListener('dblclick', handleFieldDoubleClick);
@@ -1873,6 +2059,41 @@ document.addEventListener('DOMContentLoaded', () => {
                     updateUI(); // Update debug info
                     break;
                 }
+                case 'SKILL_CHARGE': {
+                    const playerKey = currentAction.sender === state.myPeerId ? 'player' : 'opponent';
+                    const playerState = state.players[playerKey];
+                
+                    if (playerState.currentCost >= 1 && playerState.leaderCard && playerState.skillCharge < playerState.leaderCard.cost) {
+                        playerState.currentCost -= 1;
+                        playerState.skillCharge += 1;
+                        playerState.hasUsedSkillChargeThisTurn = true;
+                
+                        if (currentAction.sender !== state.myPeerId) {
+                            showNotification(`相手がスキルチャージしました。`);
+                        }
+                    }
+                    updateUI();
+                    break;
+                }
+                case 'DISCARD_CARD': {
+                    const { cardId } = currentAction.payload;
+                    const playerKey = currentAction.sender === state.myPeerId ? 'player' : 'opponent';
+                    const playerState = state.players[playerKey];
+                
+                    const handIndex = playerState.hand.findIndex(c => c.id === cardId);
+                    if (handIndex > -1) {
+                        const [discardedCard] = playerState.hand.splice(handIndex, 1);
+                        playerState.graveyard.push(discardedCard);
+                
+                        if (currentAction.sender === state.myPeerId) {
+                            showNotification(`手札から「${discardedCard.name}」を捨てました。`);
+                        } else {
+                            showNotification(`相手が手札からカードを1枚捨てました。`); // Do not reveal card name
+                        }
+                    }
+                    updateUI();
+                    break;
+                }
                 case 'START_GAME': {
                     // This is a new action that replaces the old startGame() calls
                     handleStartGame(currentAction.payload);
@@ -1924,6 +2145,34 @@ document.addEventListener('DOMContentLoaded', () => {
                             state.resolveOpponentBan = null;
                         }
                         showNotification('相手が禁止カードを決定しました。', 'success');
+                    }
+                    updateUI();
+                    break;
+                }
+                case 'SHUFFLE_DECK': {
+                    // This action is only ever processed by the opponent
+                    const { shuffleSeed } = currentAction.payload;
+                    const playerState = state.players.opponent;
+                    playerState.deck = shuffleArray(playerState.deck, shuffleSeed);
+                    showNotification('相手が山札をシャッフルしました。');
+                    updateUI();
+                    break;
+                }
+                case 'MOVE_FROM_PILE': {
+                    const { sourcePile, destinationPile, cardId } = currentAction.payload;
+                    const playerKey = currentAction.sender === state.myPeerId ? 'player' : 'opponent';
+                    const playerState = state.players[playerKey];
+
+                    const cardIndex = playerState[sourcePile].findIndex(c => c.id === cardId);
+                    if (cardIndex > -1) {
+                        const [movedCard] = playerState[sourcePile].splice(cardIndex, 1);
+                        playerState[destinationPile].push(movedCard);
+
+                        if (currentAction.sender === state.myPeerId) {
+                             const pileName = { deck: '山札', graveyard: '墓地' }[sourcePile];
+                             const destName = { hand: '手札', lostZone: 'ロスト' }[destinationPile];
+                             showNotification(`${pileName}から${destName}へカードを移動しました。`);
+                        }
                     }
                     updateUI();
                     break;
@@ -2289,12 +2538,19 @@ document.addEventListener('DOMContentLoaded', () => {
                     const cardToAdjust = state.players[hpTargetPlayerKey]?.field[hpTargetZone];
                     if (cardToAdjust && cardToAdjust.hasOwnProperty('hp')) {
                         cardToAdjust.hp = Math.max(0, cardToAdjust.hp + hpAmount);
-                        if (cardToAdjust.type === 'リーダー') {
-                            state.players[hpTargetPlayerKey].hp = cardToAdjust.hp;
-                            if (cardToAdjust.hp <= 0) {
+
+                        if (cardToAdjust.hp <= 0) {
+                            if (cardToAdjust.type === 'ユニット') {
+                                state.players[hpTargetPlayerKey].graveyard.push(cardToAdjust);
+                                state.players[hpTargetPlayerKey].field[hpTargetZone] = null;
+                                showNotification(`「${cardToAdjust.name}」が破壊され墓地に置かれた。`);
+                            } else if (cardToAdjust.type === 'リーダー') {
+                                state.players[hpTargetPlayerKey].hp = 0;
                                 const winner = hpTargetPlayerKey === 'player' ? 'opponent' : 'player';
-                                gameOver(winner);
+                                sendAction({ type: 'GAME_OVER', payload: { winner } });
                             }
+                        } else if (cardToAdjust.type === 'リーダー') {
+                            state.players[hpTargetPlayerKey].hp = cardToAdjust.hp;
                         }
                     }
                     updateUI();
@@ -2331,6 +2587,26 @@ document.addEventListener('DOMContentLoaded', () => {
                             state.players[movePlayerKey].field[finalSourceZone] = null;
                         } else {
                             if (isMyMove) showNotification('その場所には移動できません。', 'error');
+                        }
+                    }
+                    updateUI();
+                    break;
+                }
+                case 'MOVE_FIELD_CARD_TO_PILE': {
+                    const { sourceZone, destinationPile } = currentAction.payload;
+                    const isMyAction = currentAction.sender === state.myPeerId;
+                    const playerKey = isMyAction ? 'player' : 'opponent';
+                    const finalSourceZone = isMyAction ? sourceZone : sourceZone.replace('player-', 'opponent-');
+
+                    const playerState = state.players[playerKey];
+                    const card = playerState.field[finalSourceZone];
+
+                    if (card && playerState[destinationPile]) {
+                        playerState[destinationPile].push(card);
+                        playerState.field[finalSourceZone] = null;
+                        if (isMyAction) {
+                            const pileName = { hand: '手札', graveyard: '墓地', lostZone: 'ロスト' }[destinationPile] || '不明な場所';
+                            showNotification(`「${card.name}」を${pileName}に移動しました。`);
                         }
                     }
                     updateUI();
@@ -2551,7 +2827,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     selectedCard = card;
                     confirmButton.disabled = false;
                 });
-                addLongPressListener(cardEl, card);
+                addContextMenuLongPress(cardEl, card, { location: 'banned-selection' });
                 optionsContainer.appendChild(cardEl);
             });
 
