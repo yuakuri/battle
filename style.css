@@ -1,0 +1,687 @@
+/* --- Light Theme Color Palette --- */
+:root {
+    --bg-color: #333333; /* Darker gray background */
+    --surface-color: #4a4a4a; /* Slightly lighter gray for surfaces */
+    --primary-text-color: #ffffff; /* White text */
+    --secondary-text-color: #cccccc; /* Lighter gray for secondary text */
+    --border-color: #5a5a5a; /* Gray for borders */
+    --highlight-color: #5a5a5a; /* Gray for highlights */
+    --button-color: #2a75d6; /* A slightly desaturated blue */
+    --button-text-color: #ffffff;
+}
+
+/* --- Base Styles --- */
+body, html {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100vh; /* Use viewport height */
+    font-family: 'Noto Sans JP', sans-serif;
+    background-color: #222; /* Dark background for the letterbox */
+    display: flex;
+    justify-content: center;
+    align-items: flex-start; /* Align to top for scrolling */
+}
+
+#game-wrapper {
+    width: 100%;
+    max-width: 450px;
+    height: 100dvh; /* Use dynamic viewport height */
+    background-color: var(--bg-color);
+    box-shadow: 0 0 20px rgba(0,0,0,0.5);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto; /* Allow vertical scrolling */
+}
+
+#game-board {
+    background-color: var(--bg-color);
+    color: var(--primary-text-color);
+}
+
+/* --- Game Board Layout --- */
+#game-board {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: auto; /* Adjust to content */
+    box-sizing: border-box;
+}
+
+.player-field {
+    /* flex: 1; removed */
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 10px;
+    /* min-height: 0; removed */
+}
+
+.player-field.opponent {
+    transform: rotate(180deg);
+}
+
+.field-row {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr); /* Use fractional units */
+    justify-content: center; /* Use fractional units */
+    gap: 1.5vw; /* Use viewport width for gap */
+    height: 20vw; /* Use viewport width for height */
+    max-height: 90px; /* Add a max-height */
+}
+
+/* --- Center Info Bar (Fix for Overlap) --- */
+.center-info {
+    flex-shrink: 0; /* Prevent shrinking */
+    height: auto; /* Adjust height based on content */
+    padding: 8px 10px;
+    background-color: var(--surface-color);
+    border-top: 1px solid var(--border-color);
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    justify-content: center; /* Center align items */
+    align-items: center;
+    flex-wrap: wrap; /* Allow wrapping on small screens */
+    gap: 10px;
+}
+
+/* --- Card Slot Styles --- */
+.card-slot {
+    width: 100%; /* Occupy full grid cell width */
+    height: 100%; /* Occupy full grid cell height */
+    flex-shrink: 0; /* Prevent shrinking */
+    border: 2px dashed var(--border-color);
+    border-radius: 8px;
+    display: flex;
+    justify-content: center;
+    font-size: 12px; /* Slightly smaller */
+    text-align: center; /* Center align text */
+    color: var(--secondary-text-color);
+    transition: background-color 0.2s;
+    background-color: var(--highlight-color);
+    position: relative; /* For overlay text */
+}
+
+.card-slot.unit:hover {
+    background-color: #dcebff;
+    cursor: pointer;
+}
+
+.card-slot.drag-over {
+    background-color: #c8e6c9; /* A light green to indicate a valid drop target */
+    border-style: solid;
+}
+
+/* Specific Slot Colors */
+.card-slot.unit { background-color: rgba(255, 150, 150, 0.2); }
+.card-slot.building { background-color: rgba(148, 214, 153, 0.4); }
+.card-slot.deck { background-color: rgba(200, 200, 200, 0.4); }
+.card-slot.graveyard { background-color: rgba(150, 150, 150, 0.4); }
+.card-slot.lost { background-color: rgba(125, 125, 125, 0.4); }
+.card-slot.banned { background-color: rgba(100, 100, 100, 0.2); }
+.card-slot.leader { background-color: rgba(255, 220, 120, 0.4); }
+.card-slot.equipment { background-color: rgba(200, 180, 255, 0.4); }
+
+/* Center building slot */
+.center-info .card-slot.building {
+    width: 55px;
+    height: 75px;
+    flex-shrink: 0;
+}
+
+/* Trap Slot */
+.card-slot.trap {
+    background-color: rgba(220, 150, 255, 0.4);
+}
+
+/* --- Correcting Rotation for Opponent's Field --- */
+.opponent .card-slot,
+.opponent .hand {
+    transform: rotate(180deg);
+}
+
+.opponent .card-slot.trap {
+    transform: rotate(180deg); /* Match other opponent cards */
+}
+
+/* --- Hand & Card Styles --- */
+.hand {
+    height: 24vw; /* Set a base height for a single row */
+    max-height: 104px; /* Set max-height to card height */
+    background-color: rgba(0, 0, 0, 0.05);
+    border-radius: 5px;
+    display: flex;
+    justify-content: flex-start; /* Align cards to the start */
+    align-items: center;
+    flex-wrap: nowrap; /* Prevent wrapping */
+    gap: 1.5vw; /* Use viewport width for gap */
+    padding: 5px;
+    border: 1px solid var(--border-color);
+    overflow-x: auto; /* Allow horizontal scrolling */
+    overflow-y: hidden; /* Hide vertical scrollbar */
+}
+
+.card {
+    width: 15vw; /* Use viewport width */
+    height: 20vw; /* Use viewport width */
+    max-width: 70px;
+    max-height: 94px;
+    border: 1px solid var(--border-color);
+    border-radius: 5px;
+    cursor: pointer;
+    transition: all 0.2s;
+    flex-shrink: 0;
+    background-color: #fff;
+}
+
+.card:hover { transform: translateY(-10px) scale(1.05); }
+.card.selected { border: 2px solid var(--button-color); box-shadow: 0 0 10px var(--button-color); }
+
+.card-in-field {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    background-size: cover;
+    background-position: center;
+    border-radius: 5px;
+    cursor: pointer;
+    border: 1px solid var(--border-color);
+}
+
+.card-in-field.attacker { box-shadow: 0 0 15px red; border: 2px solid red; }
+
+.card-in-field.exhausted {
+    filter: grayscale(80%);
+    opacity: 0.8;
+}
+
+.card-back {
+    width: 100%;
+    height: 100%;
+    background-color: #555;
+    border-radius: 5px;
+    border: 1px solid #888;
+}
+
+.card-stats-overlay {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background-color: rgba(0, 0, 0, 0.7);
+    color: white;
+    font-size: 11px; /* Reduced font size */
+    font-weight: bold;
+    text-align: center;
+    padding: 1px 0; /* Adjusted padding */
+    border-bottom-left-radius: 5px;
+    border-bottom-right-radius: 5px;
+    box-sizing: border-box; /* Ensure padding doesn't affect size */
+}
+
+/* --- Controls & Modal Styles --- */
+.saved-deck-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-bottom: 5px;
+}
+
+.saved-deck-item button {
+    margin: 0 2px;
+}
+
+.player-stats {
+    display: flex;
+    align-items: center; /* Align items vertically */
+    gap: 8px; /* Adjusted gap */
+    flex-basis: 180px; /* Provide a base width */
+    flex-grow: 1;
+    justify-content: center;
+    flex-wrap: wrap; /* Allow wrapping */
+}
+
+.skill-charge-display {
+    font-weight: bold;
+    color: var(--secondary-text-color);
+    font-size: 14px;
+}
+
+#skill-charge-button,
+#leader-skill-button {
+    padding: 8px 12px;
+    border-radius: 5px;
+    border: none;
+    background-color: #e6b800; /* A slightly darker gold color */
+    color: #000;
+    cursor: pointer;
+    font-weight: bold;
+    margin: 0 5px;
+}
+
+#skill-charge-button:disabled,
+#leader-skill-button:disabled {
+    background-color: #aaa;
+    cursor: not-allowed;
+}
+
+.turn-info {
+    text-align: center;
+}
+
+.deck-controls {
+    flex-basis: 100%;
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+}
+
+#saved-decks-container {
+    flex-basis: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    margin-top: 10px;
+}
+
+.cost-controls button {
+    width: 25px;
+    height: 25px;
+    padding: 0;
+    margin: 0 2px;
+    line-height: 25px;
+    text-align: center;
+}
+
+#turn-end-button, .deck-controls button, .modal-controls button {
+    padding: 12px 18px; /* Increased padding */
+    border-radius: 8px; /* Slightly larger radius */
+    border: none;
+    background-color: var(--button-color);
+    color: var(--button-text-color);
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 16px; /* Increased font size */
+}
+
+#turn-end-button:hover, .deck-controls button:hover, .modal-controls button:hover {
+    opacity: 0.9;
+}
+
+.modal-overlay { /* ... (previous implementation, colors will adapt) ... */ }
+.modal-content { /* ... (previous implementation, colors will adapt) ... */ }
+/* Add other modal styles from previous version, adapting colors */
+.modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0, 0, 0, 0.6); display: flex; justify-content: center; align-items: center; z-index: 1000; }
+.modal-content { background-color: var(--surface-color); padding: 20px; border-radius: 10px; width: 90%; max-width: 800px; height: 80%; display: flex; flex-direction: column; box-shadow: 0 5px 15px rgba(0,0,0,0.2); border: 1px solid var(--border-color); color: var(--primary-text-color);}
+.deck-builder-container { display: flex; flex: 1; gap: 20px; overflow: hidden; }
+
+.deck-composition-wrapper {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+#deck-builder-leader-slot-wrapper {
+    margin-bottom: 10px;
+}
+
+#deck-builder-leader-slot {
+    height: 80px;
+    border: 2px dashed var(--border-color);
+    border-radius: 5px;
+    background-color: rgba(255, 220, 120, 0.2);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+#deck-builder-leader-slot .deck-list-item {
+    margin-bottom: 0;
+}
+
+.card-pool-wrapper, .deck-list-wrapper { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.card-pool, .deck-pool { background-color: var(--bg-color); border-radius: 5px; padding: 10px; overflow-y: auto; flex: 1; border: 1px solid var(--border-color); }
+.available-card-item, .deck-list-item { display: flex; align-items: center; margin-bottom: 10px; background-color: var(--surface-color); padding: 5px; border-radius: 5px; border: 1px solid var(--border-color); }
+.available-card-item img, .deck-list-item img { width: 40px; height: 56px; margin-right: 10px; border-radius: 3px; }
+.available-card-item span, .deck-list-item span { flex: 1; font-size: 14px; color: var(--primary-text-color); }
+.deck-list-controls { display: flex; align-items: center; gap: 5px; }
+.deck-list-controls button { width: 30px; height: 30px; cursor: pointer; }
+
+.pile-card-item.selected {
+    background-color: var(--highlight-color);
+    border: 1px solid var(--button-color);
+}
+
+#pile-viewer-tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border-color);
+}
+#pile-viewer-tabs .tab-button {
+    padding: 10px 15px;
+    border: none;
+    background-color: transparent;
+    cursor: pointer;
+    font-size: 16px;
+    border-bottom: 3px solid transparent;
+    margin-bottom: -1px;
+}
+#pile-viewer-tabs .tab-button.active {
+    color: var(--button-color);
+    border-bottom-color: var(--button-color);
+}
+
+.modal-controls { margin-top: 20px; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
+
+#my-peer-id:hover {
+    cursor: pointer;
+    text-decoration: underline;
+}
+
+.deck-save-wrapper { display: flex; gap: 10px; flex-grow: 1; }
+#deck-name-input { flex: 1; padding: 8px; border-radius: 5px; border: 1px solid var(--border-color); background-color: #fff; color: var(--primary-text-color); }
+
+/* --- Card Context Menu --- */
+.context-menu {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background-color: var(--surface-color);
+    box-shadow: 0 -2px 10px rgba(0,0,0,0.1);
+    z-index: 1100;
+    padding: 10px;
+    border-top: 1px solid var(--border-color);
+}
+
+/* --- HP Adjust Controls --- */
+#hp-adjust-controls {
+    position: absolute;
+    display: flex;
+    gap: 5px;
+    background-color: rgba(30, 30, 30, 0.85);
+    padding: 8px;
+    border-radius: 30px;
+    z-index: 1300;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.5);
+    transition: opacity 0.2s;
+}
+
+#hp-adjust-controls button {
+    width: 44px;
+    height: 44px;
+    font-size: 16px;
+    font-weight: bold;
+    border-radius: 50%;
+    border: 1px solid #666;
+    color: #fff;
+    background-color: rgba(255, 255, 255, 0.1);
+    cursor: pointer;
+    transition: background-color 0.2s;
+}
+
+#hp-adjust-controls button:hover {
+    background-color: rgba(255, 255, 255, 0.2);
+}
+
+/* --- Notifications --- */
+#notification-container {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 2000;
+    pointer-events: none; /* Allow clicks to pass through */
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end; /* Default: align bottom */
+    align-items: center;
+    padding: 20px;
+    box-sizing: border-box;
+}
+
+.notification {
+    padding: 12px 20px;
+    border-radius: 25px;
+    color: #fff;
+    background-color: rgba(0, 0, 0, 0.8);
+    box-shadow: 0 3px 10px rgba(0,0,0,0.3);
+    animation: slideInUp 0.3s ease-out, fadeOut 0.5s ease-in 2.5s forwards;
+    text-align: center;
+    min-width: 200px;
+    pointer-events: all;
+    margin-bottom: 10px;
+}
+
+.notification.success { background-color: #4CAF50; }
+.notification.error { background-color: #f44336; }
+
+.notification.center {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    margin-bottom: 0;
+    padding: 20px 40px;
+    border-radius: 10px;
+    font-size: 24px;
+    font-weight: bold;
+    animation: fadeIn 0.3s ease-out, fadeOut 0.5s ease-in 2.5s forwards;
+}
+
+@keyframes slideInUp {
+    from {
+        transform: translateY(50px);
+        opacity: 0;
+    }
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
+@keyframes fadeOut {
+    from {
+        opacity: 1;
+    }
+    to {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+}
+
+@keyframes fadeIn {
+    from { 
+        opacity: 0;
+        transform: translate(-50%, -40%);
+    }
+    to { 
+        opacity: 1;
+        transform: translate(-50%, -50%);
+    }
+}
+
+#loading-indicator {
+    position: fixed;
+    bottom: 10px;
+    right: 10px;
+    padding: 10px 20px;
+    background-color: rgba(0, 0, 0, 0.7);
+    color: white;
+    border-radius: 5px;
+    z-index: 2100; /* Ensure it's on top */
+}
+
+#debug-info {
+    display: none;
+}
+
+.context-menu ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.context-menu button {
+    width: 100%;
+    padding: 12px;
+    font-size: 16px;
+    background-color: var(--button-color);
+    color: var(--button-text-color);
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+#close-context-menu {
+    margin-top: 10px;
+    background-color: var(--secondary-text-color);
+}
+
+/* --- Card Viewer Modal --- */
+#card-viewer-modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(0, 0, 0, 0.8);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 1200;
+    cursor: pointer;
+}
+
+#card-viewer-image {
+    max-width: 80%;
+    max-height: 80%;
+    border-radius: 15px;
+}
+
+.card-slot.has-cards {
+    border-style: solid;
+    position: relative; /* Needed for absolute positioning of cards */
+}
+
+.card-slot .card-in-field {
+    position: absolute;
+    width: calc(100% - 4px); /* Adjust for border */
+    height: calc(100% - 4px);
+    top: 2px;
+    left: 2px;
+}
+
+.card-slot .card-in-field:nth-child(2) { transform: translate(4px, 4px); z-index: 2; }
+.card-slot .card-in-field:nth-child(3) { transform: translate(8px, 8px); z-index: 3; }
+.card-slot .card-in-field:nth-child(4) { transform: translate(12px, 12px); z-index: 4; }
+/* Add more if you expect more than 4 traps */
+
+.card-count-badge {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    background-color: red;
+    color: white;
+    border-radius: 50%;
+    width: 20px;
+    height: 20px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: 12px;
+    font-weight: bold;
+    z-index: 10;
+}
+
+
+/* --- Mulligan Modal --- */
+#mulligan-modal .modal-content,
+#set-trap-modal .modal-content,
+#banned-card-selection-modal .modal-content,
+#turn-preference-modal .modal-content {
+    max-width: 450px; /* Match game wrapper max-width */
+    width: 95vw;
+    height: auto; /* 内容に応じて高さを自動調整 */
+    max-height: 90vh; /* 最大高さは90vhに制限 */
+}
+
+.hand-selection {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: center;
+    padding: 10px;
+    background-color: var(--bg-color);
+    border-radius: 5px;
+    min-height: 100px;
+    align-content: flex-start;
+    overflow-y: auto; /* Allow scrolling if needed */
+    border: 1px solid var(--border-color);
+}
+
+.hand-selection .card {
+    border: 2px solid transparent;
+    width: 18vw; /* Use viewport width */
+    height: 25vw; /* Use viewport width */
+    max-width: 80px;
+    max-height: 112px;
+}
+
+.hand-selection .card.selected {
+    border-color: var(--button-color);
+    box-shadow: 0 0 10px var(--button-color);
+    transform: scale(1.05);
+}
+
+.banned-card-display {
+    display: flex;
+    justify-content: space-around;
+    width: 100%;
+    margin-top: 20px;
+    padding-top: 20px;
+    border-top: 1px solid #ccc;
+}
+
+.banned-card-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+
+.banned-card-item p {
+    margin: 0;
+    font-weight: bold;
+}
+
+.banned-card-item .card-image-wrapper {
+    width: 100px;
+    height: 140px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #eee;
+    border-radius: 5px;
+}
+
+.banned-card-item img {
+    max-width: 100%;
+    max-height: 100%;
+    border-radius: 5px;
+}
+
+.banned-card-item span {
+    font-size: 14px;
+    font-weight: bold;
+}
+
+@media (max-width: 400px) {
+    .center-info {
+        flex-direction: column;
+    }
+}

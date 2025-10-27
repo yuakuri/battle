@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>ゆあクリ！ - 対戦</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Turn Preference Modal -->
+    <div id="turn-preference-modal" class="modal-overlay" style="display: none;">
+        <div class="modal-content">
+            <h2>先攻・後攻の希望</h2>
+            <p>希望するプレイ順を選択してください。希望が重複した場合はランダムで決定されます。</p>
+            <div class="modal-controls">
+                <button id="prefer-first-btn">先攻を希望</button>
+                <button id="prefer-second-btn">後攻を希望</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="game-wrapper">
+        <div id="game-board">
+        <!-- 相手プレイヤーのフィールド -->
+        <div class="player-field opponent">
+            <div class="field-row">
+                <div class="card-slot banned" data-zone="opponent-banned">禁止</div>
+                <div class="card-slot unit" data-zone="opponent-unit-1">ユニット</div>
+                <div class="card-slot unit" data-zone="opponent-unit-2">ユニット</div>
+                <div class="card-slot unit" data-zone="opponent-unit-3">ユニット</div>
+                <div class="card-slot building" data-zone="opponent-building">建物</div>
+            </div>
+            <div class="field-row">
+                <div class="card-slot lost" data-zone="opponent-lost">ロスト</div>
+                <div class="card-slot unit" data-zone="opponent-unit-4">ユニット</div>
+                <div class="card-slot unit" data-zone="opponent-unit-5">ユニット</div>
+                <div class="card-slot unit" data-zone="opponent-unit-6">ユニット</div>
+                <div class="card-slot deck" data-zone="opponent-deck">山札</div>
+            </div>
+            <div class="field-row">
+                <div class="card-slot trap" data-zone="opponent-trap">トラップ</div>
+                <div class="card-slot equipment" data-zone="opponent-equip-1">武器</div>
+                <div class="card-slot leader" data-zone="opponent-leader">
+                    <div class="card-back"></div>
+                </div>
+                <div class="card-slot equipment" data-zone="opponent-equip-2">防具</div>
+                <div class="card-slot graveyard" data-zone="opponent-graveyard">墓地</div>
+            </div>
+            <div class="hand" data-zone="opponent-hand"></div>
+        </div>
+        
+            <!-- Center Info Bar (Now as a Side Menu) -->
+    <div class="center-info">
+            <div class="player-stats" id="opponent-stats">
+                <span class="hp-value">HP: 20</span>
+                <span class="cost-display">Cost: 0/0</span>
+                <span class="skill-charge-display">Charge: 0</span>
+                <div class="cost-controls">
+                    <button class="cost-adjust" data-player="opponent" data-amount="-1">-</button>
+                    <button class="cost-adjust" data-player="opponent" data-amount="1">+</button>
+                </div>
+            </div>
+
+            <div class="turn-info">
+                <button id="skill-charge-button">スキルチャージ</button>
+                <button id="leader-skill-button">リーダースキル</button>
+                <button id="turn-end-button">ターン終了</button>
+            </div>
+
+            <div id="network-controls" class="network-controls">
+                <p>ID: <a href="#" onclick="return false;"><span id="my-peer-id" title="クリックしてコピー"></span></a></p>
+                <input type="text" id="opponent-peer-id" placeholder="相手のID">
+                <button id="connect-btn">接続</button>
+                <p>状態: <span id="connection-status">未接続</span></p>
+            </div>
+
+            <div id="deck-load-controls" class="deck-load-controls">
+                <button id="load-player-deck-btn">自分のデッキを読込</button>
+            </div>
+            <div id="start-game-controls" class="start-game-controls" style="display: none;">
+                <button id="start-as-first-player">ゲーム開始</button>
+            </div>
+            <input type="file" id="zip-upload" accept=".zip" style="display: none;">
+
+            <div class="player-stats" id="player-stats">
+                <span class="hp-value">HP: 20</span>
+                <span class="cost-display">Cost: 0/0</span>
+                <span class="skill-charge-display">Charge: 0</span>
+                <div class="cost-controls">
+                    <button class="cost-adjust" data-player="player" data-amount="-1">-</button>
+                    <button class="cost-adjust" data-player="player" data-amount="1">+</button>
+                </div>
+            </div>
+    </div>
+
+        <div class="player-field player">
+            <div class="field-row">
+                <div class="card-slot banned" data-zone="player-banned">禁止</div>
+                <div class="card-slot unit" data-zone="player-unit-1">ユニット</div>
+                <div class="card-slot unit" data-zone="player-unit-2">ユニット</div>
+                <div class="card-slot unit" data-zone="player-unit-3">ユニット</div>
+                <div class="card-slot building" data-zone="player-building">建物</div>
+            </div>
+            <div class="field-row">
+                <div class="card-slot lost" data-zone="player-lost">ロスト</div>
+                <div class="card-slot unit" data-zone="player-unit-4">ユニット</div>
+                <div class="card-slot unit" data-zone="player-unit-5">ユニット</div>
+                <div class="card-slot unit" data-zone="player-unit-6">ユニット</div>
+                <div class="card-slot deck" data-zone="player-deck">山札</div>
+            </div>
+            <div class="field-row">
+                <div class="card-slot trap" data-zone="player-trap">トラップ</div>
+                <div class="card-slot equipment" data-zone="player-equip-1">武器</div>
+                <div class="card-slot leader" data-zone="player-leader">
+                    <div class="card-back"></div>
+                </div>
+                <div class="card-slot equipment" data-zone="player-equip-2">防具</div>
+                <div class="card-slot graveyard" data-zone="player-graveyard">墓地</div>
+            </div>
+            <div class="hand" data-zone="player-hand"></div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+
+    <!-- Banned Card Selection Modal -->
+    <div id="banned-card-selection-modal" class="modal-overlay" style="display: none;">
+        <div class="modal-content">
+            <h2>禁止カード選択</h2>
+            <p>山札の上から2枚のカードです。1枚を選択して禁止し、もう1枚は手札に加わります。</p>
+            <div id="banned-card-options" class="hand-selection"></div>
+            <div class="modal-controls">
+                <button id="confirm-banned-card-selection" disabled>決定</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mulligan Modal -->
+    <div id="mulligan-modal" class="modal-overlay" style="display: none;">
+        <div class="modal-content mulligan-modal-content">
+            <h2 id="mulligan-title">マリガン</h2>
+            <p>山札に戻すカードを選択してください。</p>
+            <div id="mulligan-hand" class="hand-selection"></div>
+            <div id="banned-card-info" class="banned-card-display">
+                <!-- JSで内容を挿入 -->
+            </div>
+            <div class="modal-controls">
+                <button id="confirm-mulligan">引き直す</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Set Trap Modal -->
+    <div id="set-trap-modal" class="modal-overlay" style="display: none;">
+        <div class="modal-content">
+            <h2>セットフェイズ</h2>
+            <p>セットするトラップカードを1枚選択してください。</p>
+            <div id="set-trap-hand" class="hand-selection"></div>
+            <div class="modal-controls">
+                <button id="confirm-set-trap" disabled>セットする</button>
+                <button id="skip-set-trap">スキップ</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Discard Modal -->
+    <div id="discard-modal" class="modal-overlay" style="display: none;">
+        <div class="modal-content">
+            <h2 id="discard-title">手札調整</h2>
+            <p id="discard-message">手札が6枚になるように、カードを選択して捨ててください。</p>
+            <div id="discard-hand" class="hand-selection"></div>
+            <div class="modal-controls">
+                <button id="confirm-discard" disabled>決定</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Graveyard Unit Selector Modal -->
+    <div id="graveyard-selector-modal" class="modal-overlay" style="display: none;">
+        <div class="modal-content">
+            <h2 id="graveyard-selector-title">コスト支払い</h2>
+            <p id="graveyard-selector-message">墓地からコスト分のユニットを選択してロストしてください。</p>
+            <div id="graveyard-selector-list" class="card-pool"></div>
+            <div class="modal-controls">
+                <button id="confirm-graveyard-selection" disabled>決定</button>
+                <button id="cancel-graveyard-selection">キャンセル</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Trap List Modal -->
+    <div id="trap-list-modal" class="modal-overlay" style="display: none;">
+        <div class="modal-content">
+            <h2>セットされたトラップ</h2>
+            <p>発動するトラップを1つ選択してください。</p>
+            <div id="trap-list" class="card-pool"></div>
+            <div class="modal-controls">
+                <button id="cancel-trap-list">キャンセル</button>
+            </div>
+        </div>
+    </div>
+
+
+
+
+
+    <!-- Building Context Menu -->
+    <div id="building-context-menu" class="context-menu" style="display: none;">
+        <ul>
+            <li><button data-action="activate_building">効果を発動</button></li>
+        </ul>
+        <button id="close-building-context-menu">閉じる</button>
+    </div>
+
+    <!-- Card Viewer Modal -->
+    <div id="card-viewer-modal" class="modal-overlay" style="display: none;">
+        <img id="card-viewer-image" src="" alt="カード拡大表示">
+    </div>
+
+    <!-- Pile Viewer Modal -->
+    <div id="pile-viewer-modal" class="modal-overlay" style="display: none;">
+        <div class="modal-content">
+            <h2 id="pile-viewer-title"></h2>
+            <div id="pile-viewer-tabs" style="display: none; margin-bottom: 10px;">
+                <button class="tab-button active" data-pile-type="graveyard">墓地</button>
+                <button class="tab-button" data-pile-type="lostZone">ロスト</button>
+            </div>
+            <div id="pile-viewer-list" class="deck-pool"></div>
+            <div id="pile-viewer-controls" class="modal-controls">
+                <!-- Buttons added by JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- HP Adjust Controls -->
+    <div id="hp-adjust-controls" style="display: none;">
+        <button data-amount="5">+5</button>
+        <button data-amount="1">+1</button>
+        <button data-amount="-1">-1</button>
+        <button data-amount="-5">-5</button>
+    </div>
+
+    <!-- Notification Container -->
+    <div id="notification-container"></div>
+
+    <!-- Loading Indicator -->
+    <div id="loading-indicator" style="display: none;">ロード中...</div>
+
+    <!-- Debug Info -->
+    <div id="debug-info"></div>
+</body>
+</html>
